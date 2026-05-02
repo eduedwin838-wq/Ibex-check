@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ibex Staff Clock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f172a">
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+.container { max-width: 1100px; margin: auto; padding: 20px; }
+.header { background: #1e293b; padding: 15px 20px; border-radius: 8px; margin-bottom: 20px; text-align: center; }
+  h1 { margin: 0; color: #fbbf24; }
+.badge { background: #22c55e; color: #0f172a; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+.clock { font-size: 48px; text-align: center; margin: 20px 0; color: #fbbf24; font-weight: bold; }
+.date { text-align: center; color: #94a3b8; margin-bottom: 20px; }
+.card { background: #1e293b; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  input, select { width: 100%; padding: 12px; margin: 6px 0; border: 1px solid #475569; border-radius: 4px; background: #0f172a; color: #e2e8f0; box-sizing: border-box; font-size: 16px; }
+  button { padding: 15px 16px; margin: 6px 4px 6px 0; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; }
+.btn-in { background: #22c55e; color: #0f172a; font-weight: bold; }
+.btn-out { background: #dc2626; color: white; font-weight: bold; }
+.btn-secondary { background: #475569; color: #e2e8f0; }
+.btn-warn { background: #f59e0b; color: #0f172a; }
+  table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+  th, td { border: 1px solid #334155; padding: 8px; text-align: left; font-size: 14px; }
+  th { background: #334155; color: #fbbf24; }
+.late { color: #f87171; font-weight: bold; }
+.ontime { color: #22c55e; font-weight: bold; }
+.ot { color: #fbbf24; font-weight: bold; }
+.tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.tab { padding: 10px 16px; background: #334155; border: none; border-radius: 6px; color: #e2e8f0; cursor: pointer; }
+.tab.active { background: #fbbf24; color: #0f172a; font-weight: bold; }
+.hidden { display: none; }
+.staff-btn { background: #334155; padding: 20px; border-radius: 8px; margin: 5px 0; cursor: pointer; text-align: center; }
+.staff-btn:hover { background: #475569; }
+.staff-name { font-size: 18px; font-weight: bold; }
+.staff-status { font-size: 12px; color: #94a3b8; }
+.modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; }
+.modal-content { background: #1e293b; padding: 20px; border-radius: 8px; width: 90%; max-width: 400px; }
+  @media print {.no-print,.modal { display: none!important; } body { background: white; color: black; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Ibex Staff Clock <span class="badge">OFFLINE</span></h1>
+    <div class="clock" id="liveClock">00:00:00</div>
+    <div class="date" id="liveDate"></div>
+  </div>
+
+  <div class="tabs no-print">
+    <button class="tab active" onclick="showTab('clock', this)">Clock In/Out</button>
+    <button class="tab" onclick="showTab('today', this)">Today's Log</button>
+    <button class="tab" onclick="showTab('report', this)">Reports</button>
+    <button class="tab" onclick="showTab('staff', this)">Staff Setup</button>
+    <button class="tab" onclick="showTab('settings', this)">Settings</button>
+  </div>
+
+  <!-- CLOCK IN/OUT -->
+  <div id="clock" class="tab-content">
+    <div class="card">
+      <h3>Tap Your Name to Clock In/Out</h3>
+      <div id="staffButtons"></div>
+    </div>
+    <div class="card no-print" id="pinEntry" style="display:none">
+      <h3 id="pinName">Enter Staff Number </h3>
+      <input type="password" id="pinInput" placeholder="STAFF NO" maxlength="4" inputmode="numeric">
+      <div class="grid-2">
+        <button class="btn-in" onclick="doClock('in')">Clock IN</button>
+        <button class="btn-out" onclick="doClock('out')">Clock OUT</button>
+      </div>
+      <button class="btn-secondary" onclick="cancelPin()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- TODAY LOG -->
+  <div id="today" class="tab-content hidden">
+    <div class="card">
+      <h3>Today's Attendance - <span id="todayDate"></span></h3>
+      <button class="btn-secondary no-print" onclick="printToday()">Print Today's Log</button>
+      <table id="todayTable">
+        <thead><tr><th>Staff</th><th>In</th><th>Status</th><th>Out</th><th>Hours</th><th>Break</th><th>Net Hrs</th><th class="no-print">Edit</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- REPORTS -->
+  <div id="report" class="tab-content hidden">
+    <div class="card no-print">
+      <h3>Attendance Report</h3>
+      <div class="grid-2">
+        <input type="date" id="reportStart">
+        <input type="date" id="reportEnd">
+      </div>
+      <button class="btn-secondary" onclick="runReport()">Run Report</button>
+      <button class="btn-secondary" onclick="exportReport()">Export CSV</button>
+    </div>
+    <div class="card">
+      <h3 id="reportTitle">Report</h3>
+      <table id="reportTable">
+        <thead><tr><th>Date</th><th>Staff</th><th>In</th><th>Out</th><th>Gross</th><th>Break</th><th>Net</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- STAFF SETUP -->
+  <div id="staff" class="tab-content hidden">
+    <div class="card no-print">
+      <h3>Add/Edit Staff</h3>
+      <input type="hidden" id="staffId">
+      <input type="text" id="staffName" placeholder="Staff Name">
+      <input type="password" id="staffPin" placeholder="4 Digit PIN" maxlength="4" inputmode="numeric">
+      <div class="grid-2">
+        <div><input type="time" id="staffShiftStart" value="08:00"><label style="font-size:12px;color:#94a3b8">Shift Start</label></div>
+        <div><input type="time" id="staffShiftEnd" value="17:00"><label style="font-size:12px;color:#94a3b8">Shift End</label></div>
+      </div>
+      <button class="btn-in" onclick="saveStaff()">Save Staff</button>
+    </div>
+    <div class="card">
+      <h3>Staff List</h3>
+      <table id="staffTable">
+        <thead><tr><th>Name</th><th>PIN</th><th>Shift</th><th class="no-print">Action</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div id="settings" class="tab-content hidden">
+    <div class="card">
+      <h3>Rules & Manager PIN</h3>
+      <label style="font-size:14px;color:#94a3b8">Late Grace Period (mins)</label>
+      <input type="number" id="lateGrace" value="5" min="0">
+      <label style="font-size:14px;color:#94a3b8">Lunch Break Deducted If Shift > X Hours</label>
+      <input type="number" id="breakThreshold" value="6" min="0">
+      <label style="font-size:14px;color:#94a3b8">Break Duration (mins)</label>
+      <input type="number" id="breakMins" value="60" min="0">
+      <label style="font-size:14px;color:#94a3b8">Overtime Flag After X Hours</label>
+      <input type="number" id="otThreshold" value="8" min="0">
+      <label style="font-size:14px;color:#94a3b8">Manager PIN for Edits</label>
+      <input type="password" id="managerPin" placeholder="Set 4-digit Manager PIN" maxlength="4" inputmode="numeric">
+      <button class="btn-in" onclick="saveSettings()">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal" id="editModal">
+  <div class="modal-content">
+    <h3>Edit Clock Entry - Manager Only</h3>
+    <input type="password" id="editManagerPin" placeholder="Manager PIN">
+    <input type="hidden" id="editLogId">
+    <label style="font-size:12px;color:#94a3b8">Time In</label>
+    <input type="time" id="editTimeIn">
+    <label style="font-size:12px;color:#94a3b8">Time Out</label>
+    <input type="time" id="editTimeOut">
+    <div class="grid-2">
+      <button class="btn-in" onclick="saveEdit()">Save</button>
+      <button class="btn-secondary" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let db = { staff: [], logs: [], settings: { lateGrace:5, breakThreshold:6, breakMins:60, otThreshold:8, managerPin:"9999" } };
+let selectedStaff = null;
+
+// --- INIT ---
+function init() {
+  const saved = localStorage.getItem('ibex_clock_v2');
+  if (saved) db = JSON.parse(saved);
+  if (!db.staff.length) {
+    db.staff = [
+      {id:1, name:"Lips", pin:"1234", shiftStart:"08:00", shiftEnd:"17:00"},
+      {id:2, name:"John", pin:"1111", shiftStart:"09:00", shiftEnd:"18:00"},
+      {id:3, name:"Mary", pin:"2222", shiftStart:"16:00", shiftEnd:"00:00"}
+    ];
+  }
+  if(!db.settings) db.settings = { lateGrace:5, breakThreshold:6, breakMins:60, otThreshold:8, managerPin:"9999" };
+  loadSettings();
+  updateClock();
+  setInterval(updateClock, 1000);
+  setInterval(persist, 30000);
+  renderAll();
+  setDefaultReportDates();
+}
+function persist() { localStorage.setItem('ibex_clock_v2', JSON.stringify(db)); }
+function loadSettings() {
+  document.getElementById('lateGrace').value = db.settings.lateGrace;
+  document.getElementById('breakThreshold').value = db.settings.breakThreshold;
+  document.getElementById('breakMins').value = db.settings.breakMins;
+  document.getElementById('otThreshold').value = db.settings.otThreshold;
+  document.getElementById('managerPin').value = db.settings.managerPin;
+}
+function saveSettings() {
+  db.settings = {
+    lateGrace: parseInt(document.getElementById('lateGrace').value),
+    breakThreshold: parseInt(document.getElementById('breakThreshold').value),
+    breakMins: parseInt(document.getElementById('breakMins').value),
+    otThreshold: parseInt(document.getElementById('otThreshold').value),
+    managerPin: document.getElementById('managerPin').value
+  };
+  persist(); alert('Settings saved');
+}
+
+// --- CLOCK DISPLAY ---
+function updateClock() {
+  const now = new Date();
+  document.getElementById('liveClock').innerText = now.toLocaleTimeString('en-GB');
+  document.getElementById('liveDate').innerText = now.toLocaleDateString('en-US', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+  document.getElementById('todayDate').innerText = now.toLocaleDateString('en-GB');
+}
+
+// --- TABS ---
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.getElementById(id).classList.remove('hidden');
+  btn.classList.add('active');
+  renderAll();
+}
+
+// --- STAFF BUTTONS ---
+function renderStaffButtons() {
+  const today = new Date().toDateString();
+  const html = db.staff.map(s => {
+    const todayLog = db.logs.find(l => l.staffId === s.id && new Date(l.date).toDateString() === today);
+    let status = "Not In";
+    if (todayLog &&!todayLog.timeOut) status = `IN at ${todayLog.timeIn}`;
+    if (todayLog && todayLog.timeOut) status = `OUT at ${todayLog.timeOut}`;
+    return `<div class="staff-btn" onclick="selectStaff(${s.id})">
+      <div class="staff-name">${s.name}</div>
+      <div class="staff-status">${status}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('staffButtons').innerHTML = html || '<p>Add staff in Staff Setup tab</p>';
+}
+function selectStaff(id) {
+  selectedStaff = db.staff.find(s => s.id === id);
+  document.getElementById('pinName').innerText = `Enter PIN for ${selectedStaff.name}`;
+  document.getElementById('pinEntry').style.display = 'block';
+  document.getElementById('pinInput').value = '';
+  document.getElementById('pinInput').focus();
+}
+function cancelPin() {
+  selectedStaff = null;
+  document.getElementById('pinEntry').style.display = 'none';
+}
+
+// --- CLOCK IN/OUT ---
+function doClock(type) {
+  const pin = document.getElementById('pinInput').value;
+  if (pin!== selectedStaff.pin) return alert('Wrong PIN');
+  const now = new Date();
+  const today = now.toDateString();
+  const timeStr = now.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+  let todayLog = db.logs.find(l => l.staffId === selectedStaff.id && new Date(l.date).toDateString() === today);
+  if (type === 'in') {
+    if (todayLog &&!todayLog.timeOut) return alert('Already clocked in');
+    if (todayLog && todayLog.timeOut) return alert('Already completed shift today');
+    db.logs.push({
+      id: Date.now(), staffId: selectedStaff.id, staffName: selectedStaff.name,
+      date: now, timeIn: timeStr, timeOut: null, shiftStart: selectedStaff.shiftStart, shiftEnd: selectedStaff.shiftEnd
+    });
+  } else {
+    if (!todayLog || todayLog.timeOut) return alert('Clock in first');
+    todayLog.timeOut = timeStr;
+  }
+  persist(); cancelPin(); renderAll();
+}
+
+// --- CALCS ---
+function timeToMins(t) { const [h,m] = t.split(':').map(Number); return h*60+m; }
+function calcHours(log) {
+  if (!log.timeOut) return { gross:0, break:0, net:0, late:false, ot:false };
+  const inM = timeToMins(log.timeIn);
+  let outM = timeToMins(log.timeOut);
+  if (outM < inM) outM += 24*60; // overnight shift
+  const gross = (outM - inM) / 60;
+  const shiftMins = timeToMins(log.shiftStart);
+  const late = inM > shiftMins + db.settings.lateGrace;
+  const breakDeduct = gross > db.settings.breakThreshold? db.settings.breakMins/60 : 0;
+  const net = gross - breakDeduct;
+  const ot = net > db.settings.otThreshold;
+  return { gross:gross.toFixed(2), break:breakDeduct.toFixed(2), net:net.toFixed(2), late, ot };
+}
+
+// --- TABLES ---
+function renderToday() {
+  const today = new Date().toDateString();
+  const todayLogs = db.logs.filter(l => new Date(l.date).toDateString() === today);
+  const tbody = document.querySelector('#todayTable tbody');
+  tbody.innerHTML = todayLogs.map(l => {
+    const c = calcHours(l);
+    let status = c.late? 'LATE' : 'On Time';
+    if (c.ot) status += ' / OT';
+    return `<tr>
+      <td>${l.staffName}</td>
+      <td>${l.timeIn}</td>
+      <td class="${c.late?'late':c.ot?'ot':'ontime'}">${status}</td>
+      <td>${l.timeOut||'-'}</td>
+      <td>${l.timeOut?c.gross+'h':'-'}</td>
+      <td>${l.timeOut?c.break+'h':'-'}</td>
+      <td class="${c.ot?'ot':''}">${l.timeOut?c.net+'h':'-'}</td>
+      <td class="no-print"><button class="btn-warn" onclick="openEdit(${l.id})">Edit</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// --- MANAGER EDIT ---
+function openEdit(id) {
+  const log = db.logs.find(l => l.id === id);
+  document.getElementById('editLogId').value = id;
+  document.getElementById('editTimeIn').value = log.timeIn;
+  document.getElementById('editTimeOut').value = log.timeOut || '';
+  document.getElementById('editManagerPin').value = '';
+  document.getElementById('editModal').style.display = 'flex';
+}
+function closeEdit() { document.getElementById('editModal').style.display = 'none'; }
+function saveEdit() {
+  const pin = document.getElementById('editManagerPin').value;
+  if (pin!== db.settings.managerPin) return alert('Wrong Manager PIN');
+  const id = parseInt(document.getElementById('editLogId').value);
+  const log = db.logs.find(l => l.id === id);
+  log.timeIn = document.getElementById('editTimeIn').value;
+  log.timeOut = document.getElementById('editTimeOut').value || null;
+  persist(); closeEdit(); renderAll();
+}
+
+// --- STAFF CRUD ---
+function saveStaff() {
+  const id = document.getElementById('staffId').value;
+  const staff = {
+    id: id? parseInt(id) : Date.now(),
+    name: document.getElementById('staffName').value,
+    pin: document.getElementById('staffPin').value,
+    shiftStart: document.getElementById('staffShiftStart').value,
+    shiftEnd: document.getElementById('staffShiftEnd').value
+  };
+  if (!staff.name || staff.pin.length!== 4) return alert('Name and 4-digit PIN required');
+  if (id) db.staff = db.staff.map(s => s.id == id? staff : s);
+  else db.staff.push(staff);
+  persist(); resetStaffForm(); renderAll();
+}
+function editStaff(id) {
+  const s = db.staff.find(s => s.id == id);
+  document.getElementById('staffId').value = s.id;
+  document.getElementById('staffName').value = s.name;
+  document.getElementById('staffPin').value = s.pin;
+  document.getElementById('staffShiftStart').value = s.shiftStart;
+  document.getElementById('staffShiftEnd').value = s.shiftEnd;
+}
+function delStaff(id) {
+  if (confirm('Delete staff?')) { db.staff = db.staff.filter(s => s.id!= id); persist(); renderAll(); }
+}
+function resetStaffForm() {
+  document.getElementById('staffId').value = '';
+  document.getElementById('staffName').value = '';
+  document.getElementById('staffPin').value = '';
+}
+function renderStaffTable() {
+  document.querySelector('#staffTable tbody').innerHTML = db.staff.map(s =>
+    `<tr><td>${s.name}</td><td>${s.pin}</td><td>${s.shiftStart}-${s.shiftEnd}</td>
+    <td class="no-print">
+      <button class="btn-secondary" onclick="editStaff(${s.id})">Edit</button>
+      <button class="btn-out" onclick="delStaff(${s.id})">Del</button>
+    </td></tr>`).join('');
+}
+
+// --- REPORTS ---
+function setDefaultReportDates() {
+  const today = new Date().toISOString().split('T')[0];
+  const weekAgo = new Date(Date.now() - 6*24*60*60*1000).toISOString().split('T')[0];
+  document.getElementById('reportStart').value = weekAgo;
+  document.getElementById('reportEnd').value = today;
+}
+function runReport() {
+  const start = new Date(document.getElementById('reportStart').value);
+  const end = new Date(document.getElementById('reportEnd').value);
+  end.setHours(23,59,59);
+  const filtered = db.logs.filter(l => new Date(l.date) >= start && new Date(l.date) <= end);
+  document.getElementById('reportTitle').innerText = `Report: ${start.toLocaleDateString()} - ${end.toLocaleDateString()}`;
+  document.querySelector('#reportTable tbody').innerHTML = filtered.map(l => {
+    const c = calcHours(l);
+    let status = c.late? 'LATE' : 'OK';
+    if (c.ot) status += ' / OT';
+    return `<tr>
+      <td>${new Date(l.date).toLocaleDateString('en-GB')}</td>
+      <td>${l.staffName}</td>
+      <td>${l.timeIn}</td>
+      <td>${l.timeOut||'-'}</td>
+      <td>${l.timeOut?c.gross:''}</td>
+      <td>${l.timeOut?c.break:''}</td>
+      <td class="${c.ot?'ot':''}">${l.timeOut?c.net:''}</td>
+      <td class="${c.late?'late':c.ot?'ot':'ontime'}">${status}</td>
+    </tr>`;
+  }).join('');
+}
+function exportReport() {
+  const rows = [['Date','Staff','In','Out','Gross Hrs','Break','Net Hrs','Status']];
+  document.querySelectorAll('#reportTable tbody tr').forEach(tr => {
+    rows.push([...tr.children].map(td => td.innerText));
+  });
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], {type: 'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `ibex-attendance-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+}
+function printToday() { window.print(); }
+
+// --- RENDER ALL ---
+function renderAll() {
+  renderStaffButtons();
+  renderToday();
+  renderStaffTable();
+  runReport();
+}
+
+window.onload = init;
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}
+</script>
+</body>
+</html>
